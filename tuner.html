@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Toontuner proefversie</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: één kolom; het kastje (zelfde maten en indeling als de echte print) staat centraal, bediening eronder. */
+:root {
+  --bg: #eef0f2; --fg: #1b2026; --muted: #5d6670; --line: #d3d8dd; --panel: #ffffff;
+  --accent: #2b6cb0; --accent-fg: #ffffff;
+  --kast: #2b2e33; --kast-rand: #43474e; --knop: #3a3e45; --knop-tekst: #c9ced6;
+  --goed: #1fbf4a; --rood: #e5322d;
+  --font-kop: "Space Grotesk", system-ui, sans-serif;
+  --font-tekst: "Inter", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #15181c; --fg: #e6e9ed; --muted: #9aa3ad; --line: #2c3238; --panel: #1d2126;
+  --accent: #6aa8ec; --accent-fg: #0d1217; --kast: #34383e; --kast-rand: #50555d; --knop: #454a52; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #15181c; --fg: #e6e9ed; --muted: #9aa3ad; --line: #2c3238; --panel: #1d2126;
+  --accent: #6aa8ec; --accent-fg: #0d1217; --kast: #34383e; --kast-rand: #50555d; --knop: #454a52; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-tekst); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
+.wrap { max-width: 520px; margin: 0 auto; display: grid; gap: 18px; }
+h1 { font-family: var(--font-kop); font-size: 1.5rem; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+.sub { color: var(--muted); font-size: 0.92rem; }
+
+/* het kastje: 49,6 x 76,6 mm */
+.kast { justify-self: center; width: min(300px, 100%); aspect-ratio: 49.6 / 76.6; background: var(--kast);
+  border: 3px solid var(--kast-rand); border-radius: 30px; position: relative; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  display: grid; grid-template-rows: 9% auto 1fr; justify-items: center; padding: 4% 7% 6%; box-sizing: border-box; }
+.leds { display: flex; gap: 14%; align-items: center; justify-content: center; width: 100%; }
+.led { width: 11px; height: 11px; border-radius: 50%; background: #1a1c1f; box-shadow: inset 0 0 2px #000; transition: background .05s, box-shadow .05s; }
+.led.aan-rood { background: var(--rood); box-shadow: 0 0 10px 3px rgba(229,50,45,.7); }
+.led.aan-groen { background: var(--goed); box-shadow: 0 0 10px 3px rgba(31,191,74,.7); }
+.led.zacht-groen { background: #1c5a2c; box-shadow: 0 0 4px 1px rgba(31,191,74,.35); }
+canvas#scherm { width: 100%; max-width: 100%; aspect-ratio: 1; border-radius: 4px; background: #000; border: 6px solid #111; box-sizing: border-box; }
+.knoppen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 12px; width: 100%; align-content: end; padding-bottom: 6%; }
+.knop { appearance: none; border: 0; background: var(--knop); color: var(--knop-tekst); border-radius: 999px; height: 30px;
+  font: 600 11px/1 var(--font-tekst); letter-spacing: .04em; cursor: pointer; box-shadow: 0 2px 0 #1b1d20; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.knop:active { transform: translateY(1px); box-shadow: 0 1px 0 #1b1d20; }
+.knop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mic { position: absolute; bottom: 4.2%; left: 50%; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #111; }
+
+.paneel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 12px; }
+.bron { display: flex; flex-wrap: wrap; gap: 8px; }
+.bron button, .bron label { appearance: none; border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 8px;
+  padding: 9px 12px; font: 600 14px var(--font-tekst); cursor: pointer; }
+.bron button[aria-pressed="true"], .bron label.actief { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.bron input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.status { font-size: .9rem; color: var(--muted); min-height: 1.4em; }
+.demo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.demo select, .demo input { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+.demo input[type=range] { flex: 1; min-width: 140px; padding: 0; }
+canvas#verloop { width: 100%; height: 90px; display: block; }
+.uitleg { font-size: .9rem; color: var(--muted); display: grid; gap: 6px; }
+.uitleg b { color: var(--fg); }
+@media (prefers-reduced-motion: reduce) { .led { transition: none; } }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600&display=swap">
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Toontuner proefversie</h1>
+    <p class="sub">Dezelfde meting (YIN), hetzelfde scherm en dezelfde knoppen als de firmware. Probeer het met je telefoon voordat de print er is.</p>
+  </header>
+
+  <div class="kast" aria-label="Toontuner">
+    <div class="leds" aria-hidden="true">
+      <span class="led" id="ledLaag"></span><span class="led" id="ledGoed"></span><span class="led" id="ledHoog"></span>
+    </div>
+    <canvas id="scherm" width="240" height="240" aria-label="Scherm van de tuner"></canvas>
+    <div class="knoppen">
+      <button class="knop" id="kMode">MODE</button>
+      <button class="knop" id="kTransp">TRANSP</button>
+      <button class="knop" id="kHold">HOLD</button>
+      <button class="knop" id="kMin">A4 −</button>
+      <button class="knop" id="kPlus">A4 +</button>
+      <button class="knop" id="kAan">AAN/UIT</button>
+    </div>
+    <span class="mic" aria-hidden="true"></span>
+  </div>
+
+  <section class="paneel" aria-label="Geluid">
+    <div class="bron">
+      <button id="bDemo" aria-pressed="true">Demo-toon</button>
+      <button id="bLive" aria-pressed="false">Live microfoon</button>
+      <label id="lOpname" for="fOpname">Opname kiezen of maken<input type="file" id="fOpname" accept="audio/*" capture></label>
+    </div>
+    <div class="demo" id="demoInst">
+      <label for="dNoot">Noot</label>
+      <select id="dNoot"></select>
+      <label for="dCent">Afwijking</label>
+      <input type="range" id="dCent" min="-40" max="40" value="-14" step="1">
+      <span id="dCentTxt" style="font-variant-numeric: tabular-nums; min-width: 4.5em">−14 cent</span>
+    </div>
+    <p class="status" id="status">Demo: een nep-saxofoon speelt Bb4, iets te laag. Schuif aan de afwijking of kies een andere bron.</p>
+    <canvas id="verloop" width="480" height="90" aria-label="Verloop in cent"></canvas>
+  </section>
+
+  <section class="uitleg">
+    <p><b>Opname</b> werkt overal: neem met je telefoon een paar seconden van je instrument op (of kies een bestaande opname). De pagina speelt hem af en de tuner volgt mee.</p>
+    <p><b>Live microfoon</b> werkt alleen als de browser de microfoon aan deze pagina geeft. In de Claude-app lukt dat meestal niet; gebruik dan een opname.</p>
+    <p><b>Knoppen:</b> MODE wisselt naald, strobe en groot getal. TRANSP kiest C, Bb, Eb of F. HOLD houdt de meting vast; lang drukken verandert de helderheid. A4 ± van 430 tot 450 Hz. Lang op AAN/UIT zet hem uit.</p>
+  </section>
+</div>
+
+<script>
+"use strict";
+// ================= YIN (zelfde stappen als toonhoogte.h) =================
+const FS = 48000, N = 8192, DEC = 4, NC = N / DEC, WC = 1024, TAUMAX_C = 480, TAUMIN_C = 2,
+      WF = 4096, WH = 1024, LAGMAX = 4000, DREMPEL = 0.15, AFWIJZEN = 0.35, HOP = 2048, DREMPEL_DB = -60;
+function biquad(fc, q) {
+  const w = 2 * Math.PI * fc / FS, a = Math.sin(w) / (2 * q), c = Math.cos(w), a0 = 1 + a;
+  return { b0: (1 - c) / 2 / a0, b1: (1 - c) / a0, b2: (1 - c) / 2 / a0, a1: -2 * c / a0, a2: (1 - a) / a0, z1: 0, z2: 0 };
+}
+function stap(f, x) { const y = f.b0 * x + f.z1; f.z1 = f.b1 * x - f.a1 * y + f.z2; f.z2 = f.b2 * x - f.a2 * y; return y; }
+class Meter {
+  constructor() { this.reset(); this.xf = new Float32Array(N); this.xc = new Float32Array(NC);
+    this.d = new Float32Array(TAUMAX_C + 2); this.cm = new Float32Array(TAUMAX_C + 2); this.dh = new Float32Array(WH); this.cmh = new Float32Array(WH); }
+  reset() { this.ringF = new Float32Array(N); this.posF = 0; this.ringC = new Float32Array(NC); this.posC = 0; this.dec = 0;
+    this.dcX = 0; this.dcY = 0; this.lp1 = biquad(4500, 0.5412); this.lp2 = biquad(4500, 1.3066); this.energie = 0; this.teller = 0; }
+  voegToe(x) {
+    const y = x - this.dcX + 0.9995 * this.dcY; this.dcX = x; this.dcY = y;
+    const oud = this.ringF[this.posF]; this.energie += y * y - oud * oud;
+    this.ringF[this.posF] = y; this.posF = (this.posF + 1) % N;
+    const l = stap(this.lp2, stap(this.lp1, y));
+    if (++this.dec === DEC) { this.dec = 0; this.ringC[this.posC] = l; this.posC = (this.posC + 1) % NC; }
+    return ++this.teller % HOP === 0;
+  }
+  niveauDb() { return 20 * Math.log10(Math.sqrt(Math.max(this.energie, 0) / N) + 1e-10); }
+  dfun(t, W) { const x = this.xf; let s = 0; for (let j = 0; j < W; j++) { const e = x[j] - x[j + t]; s += e * e; } return s; }
+  dal(lo, hi, W) {
+    if (lo < 2) lo = 2;
+    let a = this.dfun(lo - 1, W), b = this.dfun(lo, W), bT = lo, bA = 0, bB = Infinity, bC = 0;
+    for (let t = lo; t <= hi; t++) { const c = this.dfun(t + 1, W); if (b < bB) { bB = b; bA = a; bC = c; bT = t; } a = b; b = c; }
+    const den = bA - 2 * bB + bC; return bT + (den > 0 ? 0.5 * (bA - bC) / den : 0);
+  }
+  static parabool(v, t) { const a = v[t - 1], b = v[t], c = v[t + 1], den = a - 2 * b + c; return t + (den > 1e-20 ? 0.5 * (a - c) / den : 0); }
+  analyseer() {
+    if (this.niveauDb() < DREMPEL_DB) return null;
+    const xf = this.xf, xc = this.xc, d = this.d, cm = this.cm;
+    for (let i = 0; i < N; i++) xf[i] = this.ringF[(this.posF + i) % N];
+    for (let i = 0; i < NC; i++) xc[i] = this.ringC[(this.posC + i) % NC];
+    let som = 0;
+    for (let t = 1; t <= TAUMAX_C + 1; t++) { let s = 0; for (let j = 0; j < WC; j++) { const e = xc[j] - xc[j + t]; s += e * e; }
+      d[t] = s; som += s; cm[t] = som > 0 ? s * t / som : 1; }
+    let tau = -1;
+    for (let t = TAUMIN_C; t <= TAUMAX_C; t++) if (cm[t] < DREMPEL) { while (t + 1 <= TAUMAX_C && cm[t + 1] < cm[t]) t++; tau = t; break; }
+    if (tau < 0) { let b = TAUMIN_C; for (let t = TAUMIN_C; t <= TAUMAX_C; t++) if (cm[t] < cm[b]) b = t; if (cm[b] > AFWIJZEN) return null; tau = b; }
+    const tc = Meter.parabool(cm, tau);
+    let P;
+    if (tc * DEC < 160) {
+      let hi = Math.floor(tc * DEC) + 8; if (hi > WH - 2) hi = WH - 2;
+      const dh = this.dh, cmh = this.cmh; som = 0;
+      for (let t = 1; t <= hi + 1; t++) { dh[t] = this.dfun(t, WH); som += dh[t]; cmh[t] = som > 0 ? dh[t] * t / som : 1; }
+      let tf = -1;
+      for (let t = 2; t <= hi; t++) if (cmh[t] < DREMPEL) { while (t + 1 <= hi && cmh[t + 1] < cmh[t]) t++; tf = t; break; }
+      if (tf < 0) { tf = 2; for (let t = 2; t <= hi; t++) if (cmh[t] < cmh[tf]) tf = t; }
+      P = Meter.parabool(dh, tf);
+    } else { const t0 = Math.floor(tc * DEC); P = this.dal(Math.max(2, t0 - 6), t0 + 7, WF); }
+    let k = 1;
+    while (2 * k * P <= LAGMAX) { k *= 2; const m = Math.round(k * P); P = this.dal(m - 2, m + 2, WF) / k; }
+    const f = FS / P;
+    return f > 24 && f < 4300 ? f : null;
+  }
+}
+
+// ================= tuner-logica (zelfde als tonetuner.ino) =================
+const NOOT = ["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
+const TRANSP_NAAM = ["C","Bb","Eb","F"], TRANSP_HALF = [0, 2, 9, 7], MODUS_NAAM = ["NAALD","STROBE","GROOT"], LICHT = [0.35, 0.7, 1];
+const inst = { a4: 440, transp: 0, modus: 0, licht: 2 };
+try { Object.assign(inst, JSON.parse(localStorage.getItem("toontuner") || "{}")); } catch (e) {}
+function bewaar() { try { localStorage.setItem("toontuner", JSON.stringify(inst)); } catch (e) {} }
+let hist = [], freqNu = 0, centNu = 0, nootNu = -1, laatsteToon = -1e9, hold = false, strobeFase = 0, melding = 0, meldTekst = "", aan = true;
+let klok = () => performance.now();
+function mediaan(a) { const t = a.slice().sort((x, y) => x - y); return t[t.length >> 1]; }
+function verwerk(f) {
+  if (!f) return;
+  laatsteToon = klok(); if (hold) return;
+  if (hist.length && Math.abs(1200 * Math.log2(f / mediaan(hist))) > 50) hist = [];
+  hist.push(f); if (hist.length > 5) hist.shift();
+  const fm = mediaan(hist), n = 12 * Math.log2(fm / inst.a4) + 69, noot = Math.round(n), c = (n - noot) * 100;
+  centNu = noot !== nootNu ? c : 0.6 * centNu + 0.4 * c; nootNu = noot; freqNu = fm;
+  verloop.push({ t: klok(), c: centNu });
+}
+const heeftToon = () => nootNu >= 0 && (hold || klok() - laatsteToon < 300);
+function toonMelding(t) { meldTekst = t; melding = performance.now() + 1200; }
+
+// ================= scherm tekenen =================
+const cv = document.getElementById("scherm"), g = cv.getContext("2d");
+const KL = { wit: "#fff", grijs: "#7b7d7b", donker: "#2a2a2e", groen: "#00fc00", rood: "#f80000", oranje: "#ffa500", blauw: "#29adf8" };
+const centKleur = c => Math.abs(c) <= 5 ? KL.groen : Math.abs(c) <= 15 ? KL.oranje : KL.rood;
+function tekst(t, x, y, px, kleur, gewicht = 700, uitlijn = "center") { g.font = `${gewicht} ${px}px Inter, system-ui, sans-serif`; g.fillStyle = kleur; g.textAlign = uitlijn; g.fillText(t, x, y); }
+function noot(cx, basis) {
+  const geschreven = nootNu + TRANSP_HALF[inst.transp], naam = NOOT[geschreven % 12], oct = String(Math.floor(geschreven / 12) - 1);
+  g.font = "700 64px Inter, system-ui, sans-serif"; const w1 = g.measureText(naam).width;
+  g.font = "700 24px Inter, system-ui, sans-serif"; const w2 = g.measureText(oct).width;
+  const x = cx - (w1 + 6 + w2) / 2;
+  tekst(naam, x, basis, 64, KL.wit, 700, "left"); tekst(oct, x + w1 + 6, basis, 24, KL.wit, 700, "left");
+}
+function centTekst(y, px) { const c = Math.round(centNu); tekst(c === 0 ? "0 cent" : (c > 0 ? "+" : "") + c + " cent", 120, y, px, centKleur(centNu), 600); }
+function teken() {
+  g.fillStyle = "#000"; g.fillRect(0, 0, 240, 240);
+  if (!aan) return;
+  tekst("A4 " + inst.a4, 4, 16, 13, KL.grijs, 400, "left");
+  tekst(TRANSP_NAAM[inst.transp], 236, 16, 13, inst.transp ? KL.blauw : KL.grijs, 400, "right");
+  if (hold) tekst("HOLD", 120, 16, 13, KL.oranje, 400); else if (heeftToon()) tekst(freqNu.toFixed(1) + " Hz", 120, 16, 13, KL.grijs, 400);
+  if (inst.modus === 0) {
+    const cx = 120, cy = 150, r = 100; g.lineWidth = 1.5;
+    for (let c = -50; c <= 50; c += 5) { const a = c / 50 * 0.87, l = c % 10 === 0 ? 12 : 6;
+      g.strokeStyle = Math.abs(c) <= 5 ? KL.groen : KL.grijs; g.beginPath();
+      g.moveTo(cx + (r - l) * Math.sin(a), cy - (r - l) * Math.cos(a)); g.lineTo(cx + r * Math.sin(a), cy - r * Math.cos(a)); g.stroke(); }
+    tekst("−", cx - 92, cy - 50, 14, KL.grijs, 400); tekst("+", cx + 92, cy - 50, 14, KL.grijs, 400);
+    if (heeftToon()) { const a = Math.max(-50, Math.min(50, centNu)) / 50 * 0.87, k = centKleur(centNu);
+      g.strokeStyle = k; g.lineWidth = 3; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + (r - 4) * Math.sin(a), cy - (r - 4) * Math.cos(a)); g.stroke();
+      g.fillStyle = k; g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.fill(); centTekst(cy + 18, 14); noot(120, 232); }
+    else { g.fillStyle = KL.donker; g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.fill(); tekst("speel een toon", 120, 210, 14, KL.grijs, 400); }
+  } else if (inst.modus === 1) {
+    const y0 = 40, h = 80, b = 24;
+    if (heeftToon()) strobeFase += Math.max(-50, Math.min(50, centNu)) * 0.3;
+    strobeFase = ((strobeFase % (2 * b)) + 2 * b) % (2 * b);
+    g.fillStyle = heeftToon() ? centKleur(centNu) : KL.donker;
+    for (let x = -2 * b; x < 240 + 2 * b; x += 2 * b) { const xs = x + strobeFase; g.fillRect(xs, y0, b, h / 2); g.fillRect(xs + b, y0 + h / 2, b, h / 2); }
+    g.fillStyle = KL.grijs; g.fillRect(0, y0 - 1, 240, 1); g.fillRect(0, y0 + h, 240, 1);
+    if (heeftToon()) { centTekst(y0 + h + 28, 18); noot(120, 232); } else tekst("speel een toon", 120, 190, 14, KL.grijs, 400);
+  } else {
+    if (heeftToon()) { noot(120, 100); const c = Math.round(centNu);
+      tekst(c === 0 ? "0" : (c > 0 ? "+" : "") + c, 120, 182, 56, centKleur(centNu));
+      const x = 120 + Math.max(-50, Math.min(50, centNu)) * 2.2;
+      g.fillStyle = KL.grijs; g.fillRect(10, 215, 220, 1); g.fillStyle = KL.donker; g.fillRect(109, 210, 22, 11);
+      g.fillStyle = centKleur(centNu); g.fillRect(x - 4, 205, 8, 20); }
+    else tekst("--", 120, 140, 48, KL.donker);
+  }
+  if (performance.now() < melding) { g.fillStyle = "#2a2a2e"; g.beginPath(); g.roundRect ? g.roundRect(30, 95, 180, 50, 8) : g.rect(30, 95, 180, 50); g.fill(); tekst(meldTekst, 120, 127, 17, KL.wit); }
+}
+const ledL = document.getElementById("ledLaag"), ledG = document.getElementById("ledGoed"), ledH = document.getElementById("ledHoog");
+function leds() {
+  let l = "", gg = "", h = "";
+  if (aan && heeftToon()) { const a = Math.abs(centNu);
+    if (a <= 5) gg = "aan-groen"; else { if (a <= 15) gg = "zacht-groen"; if (centNu < 0) l = "aan-rood"; else h = "aan-rood"; } }
+  ledL.className = "led " + l; ledG.className = "led " + gg; ledH.className = "led " + h;
+}
+
+// ================= verloop-grafiek =================
+let verloop = [];
+const vc = document.getElementById("verloop"), vg = vc.getContext("2d");
+function tekenVerloop() {
+  const dpr = window.devicePixelRatio || 1, w = vc.clientWidth, h = vc.clientHeight;
+  if (vc.width !== Math.round(w * dpr)) { vc.width = Math.round(w * dpr); vc.height = Math.round(h * dpr); }
+  vg.setTransform(dpr, 0, 0, dpr, 0, 0); vg.clearRect(0, 0, w, h);
+  const st = getComputedStyle(document.documentElement), lijn = st.getPropertyValue("--line"), muted = st.getPropertyValue("--muted");
+  const y = c => h / 2 - Math.max(-50, Math.min(50, c)) / 50 * (h / 2 - 6);
+  vg.fillStyle = "rgba(31,191,74,.15)"; vg.fillRect(0, y(5), w, y(-5) - y(5));
+  vg.strokeStyle = lijn; vg.lineWidth = 1; vg.beginPath(); vg.moveTo(0, h / 2); vg.lineTo(w, h / 2); vg.stroke();
+  vg.fillStyle = muted; vg.font = "11px Inter, system-ui, sans-serif"; vg.textAlign = "left";
+  vg.fillText("+50", 4, 12); vg.fillText("−50", 4, h - 4); vg.fillText("cent, laatste 6 s", w - 104, 12);
+  const nu = klok(), venster = 6000; verloop = verloop.filter(p => nu - p.t < venster && p.t <= nu);
+  vg.lineWidth = 2; let vorige = null;
+  for (const p of verloop) { const x = w - (nu - p.t) / venster * w, yy = y(p.c);
+    if (vorige && p.t - vorige.t < 300) { vg.strokeStyle = centKleur(p.c) === KL.groen ? "#1fbf4a" : centKleur(p.c) === KL.oranje ? "#e09400" : "#e5322d";
+      vg.beginPath(); vg.moveTo(vorige.x, vorige.y); vg.lineTo(x, yy); vg.stroke(); }
+    vorige = { t: p.t, x, y: yy }; }
+}
+
+// ================= geluidsbronnen =================
+const meter = new Meter();
+const status = document.getElementById("status");
+let bron = "demo", demoTimer = null, demoFase = 0, demoTijd = 0, live = null, opname = null;
+const dNoot = document.getElementById("dNoot"), dCent = document.getElementById("dCent"), dCentTxt = document.getElementById("dCentTxt");
+for (let m = 40; m <= 88; m++) { const o = document.createElement("option"); o.value = m; o.textContent = NOOT[m % 12] + (Math.floor(m / 12) - 1) + " (klinkend)"; if (m === 70) o.selected = true; dNoot.append(o); }
+dCent.oninput = () => { const v = +dCent.value; dCentTxt.textContent = (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v) + " cent"; };
+function zetKnoppen() {
+  document.getElementById("bDemo").setAttribute("aria-pressed", bron === "demo");
+  document.getElementById("bLive").setAttribute("aria-pressed", bron === "live");
+  document.getElementById("lOpname").classList.toggle("actief", bron === "opname");
+  document.getElementById("demoInst").hidden = bron !== "demo";
+}
+function stopAlles() {
+  clearInterval(demoTimer); demoTimer = null;
+  if (live) { live.stream.getTracks().forEach(t => t.stop()); live.ctx.close(); live = null; }
+  if (opname) { opname.audio.pause(); URL.revokeObjectURL(opname.audio.src); opname = null; }
+  klok = () => performance.now(); meter.reset(); hist = []; nootNu = -1; verloop = [];
+}
+function startDemo() {
+  stopAlles(); bron = "demo"; zetKnoppen();
+  status.textContent = "Demo: een nep-saxofoon met wat vibrato. Kies een noot en schuif aan de afwijking.";
+  demoTimer = setInterval(() => {
+    const f = inst.a4 * Math.pow(2, (+dNoot.value - 69) / 12) * Math.pow(2, (+dCent.value + 3 * Math.sin(demoTijd * 2 * Math.PI * 0.4)) / 1200);
+    for (let i = 0; i < HOP; i++) {
+      demoFase += 2 * Math.PI * f / FS; if (demoFase > 2 * Math.PI) demoFase -= 2 * Math.PI;
+      let x = 0; for (let k = 1; k <= 8; k++) x += Math.sin(k * demoFase) / (k * (k % 2 ? 1 : 1.6));
+      demoTijd += 1 / FS;
+      if (meter.voegToe(0.08 * x + 0.002 * (Math.random() - 0.5))) verwerk(meter.analyseer());
+    }
+  }, 1000 * HOP / FS);
+}
+async function startLive() {
+  stopAlles(); bron = "live"; zetKnoppen();
+  status.textContent = "Microfoon vragen…";
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const ctx = new AudioContext(); const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1); const sr = ctx.sampleRate; let acc = 0;
+    proc.onaudioprocess = e => { const inp = e.inputBuffer.getChannelData(0);
+      // naar 48 kHz (bij 44,1 kHz: eenvoudig lineair bijschatten)
+      if (sr === FS) { for (let i = 0; i < inp.length; i++) if (meter.voegToe(inp[i])) verwerk(meter.analyseer()); }
+      else { const r = sr / FS; for (; acc < inp.length - 1; acc += r) { const i = Math.floor(acc), fr = acc - i;
+        if (meter.voegToe(inp[i] * (1 - fr) + inp[i + 1] * fr)) verwerk(meter.analyseer()); } acc -= inp.length - 1; } };
+    src.connect(proc); proc.connect(ctx.destination);
+    live = { stream, ctx };
+    status.textContent = "Live: speel een toon in de buurt van je telefoon.";
+  } catch (e) {
+    bron = "geen"; zetKnoppen();
+    status.textContent = "De microfoon is niet beschikbaar op deze pagina. Kies ‘Opname kiezen of maken’: neem een paar seconden op en de tuner volgt mee.";
+  }
+}
+document.getElementById("fOpname").onchange = async e => {
+  const bestand = e.target.files[0]; e.target.value = ""; if (!bestand) return;
+  stopAlles(); bron = "opname"; zetKnoppen(); status.textContent = "Opname rekenen…";
+  try {
+    const buf = await bestand.arrayBuffer();
+    const tmp = new (window.AudioContext || window.webkitAudioContext)();
+    const ab = await tmp.decodeAudioData(buf.slice(0)); tmp.close();
+    const off = new OfflineAudioContext(1, Math.ceil(ab.duration * FS), FS);
+    const s = off.createBufferSource(); s.buffer = ab; s.connect(off.destination); s.start();
+    const data = (await off.startRendering()).getChannelData(0);
+    const m = new Meter(), spoor = [];
+    for (let i = 0; i < data.length; i++) if (m.voegToe(data[i])) spoor.push({ t: (i + 1) / FS, f: m.analyseer() });
+    const audio = new Audio(URL.createObjectURL(bestand)); audio.playsInline = true;
+    opname = { audio, spoor, idx: 0 };
+    klok = () => (opname ? opname.audio.currentTime * 1000 : performance.now());
+    audio.onended = () => { status.textContent = "Klaar. Kies een nieuwe opname of tik op de knop hierboven om opnieuw te kiezen."; };
+    await audio.play();
+    const geldig = spoor.filter(p => p.f).length;
+    status.textContent = `Opname (${ab.duration.toFixed(1)} s) speelt af. ${geldig} van ${spoor.length} metingen hadden een duidelijke toon.`;
+  } catch (err) {
+    bron = "geen"; zetKnoppen(); status.textContent = "Deze opname kon niet worden gelezen. Probeer een ander bestand (m4a, mp3 of wav).";
+  }
+};
+document.getElementById("bDemo").onclick = startDemo;
+document.getElementById("bLive").onclick = startLive;
+
+// ================= knoppen =================
+function knop(id, { kort, lang, herhaal }) {
+  const el = document.getElementById(id); let t0 = 0, langT = null, herhT = null, langGedaan = false;
+  const los = () => { clearTimeout(langT); clearInterval(herhT); clearTimeout(herhT); };
+  el.addEventListener("pointerdown", e => { e.preventDefault(); t0 = performance.now(); langGedaan = false;
+    if (lang) langT = setTimeout(() => { langGedaan = true; lang(); }, 900);
+    if (herhaal) herhT = setTimeout(() => { herhT = setInterval(() => { langGedaan = true; herhaal(); }, 120); }, 500); });
+  el.addEventListener("pointerup", () => { los(); if (!langGedaan && kort) kort(); });
+  el.addEventListener("pointerleave", los); el.addEventListener("pointercancel", los);
+  el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); kort && kort(); } });
+}
+const alsAan = fn => () => { if (aan) fn(); };
+knop("kMode", { kort: alsAan(() => { inst.modus = (inst.modus + 1) % 3; toonMelding(MODUS_NAAM[inst.modus]); bewaar(); }) });
+knop("kTransp", { kort: alsAan(() => { inst.transp = (inst.transp + 1) % 4; toonMelding(TRANSP_NAAM[inst.transp] + "-instrument"); bewaar(); }) });
+knop("kHold", { kort: alsAan(() => { hold = !hold && heeftToon(); toonMelding(hold ? "HOLD aan" : "HOLD uit"); }),
+                lang: alsAan(() => { inst.licht = (inst.licht + 1) % 3; cv.style.filter = `brightness(${LICHT[inst.licht]})`; toonMelding("Helderheid"); bewaar(); }) });
+const a4 = d => alsAan(() => { const n = Math.max(430, Math.min(450, inst.a4 + d)); if (n !== inst.a4) { inst.a4 = n; hist = []; toonMelding("A4 = " + n + " Hz"); bewaar(); } });
+knop("kMin", { kort: a4(-1), herhaal: a4(-1) });
+knop("kPlus", { kort: a4(1), herhaal: a4(1) });
+knop("kAan", { kort: () => { if (!aan) { aan = true; toonMelding("Toontuner"); } }, lang: () => { if (aan) { toonMelding("Tot ziens"); setTimeout(() => { aan = false; }, 700); } } });
+cv.style.filter = `brightness(${LICHT[inst.licht]})`;
+
+function lus() {
+  if (opname) { const nu = klok(); while (opname.idx < opname.spoor.length && opname.spoor[opname.idx].t * 1000 <= nu) verwerk(opname.spoor[opname.idx++].f); }
+  teken(); leds(); tekenVerloop(); requestAnimationFrame(lus); }
+dCent.oninput(); zetKnoppen(); startDemo(); requestAnimationFrame(lus);
+</script>
+</body>
+</html>
